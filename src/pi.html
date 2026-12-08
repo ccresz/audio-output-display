@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: "Segoe UI", sans-serif; font-size: 9pt; color: #d8d8d8; background: #2d2d2d; margin: 0; padding: 12px 8px; }
+  .row { display: flex; align-items: center; margin: 6px 0; }
+  .row label { width: 96px; text-align: right; padding-right: 10px; color: #969696; }
+  select { flex: 1; background: #3d3d3d; color: #d8d8d8; border: none; height: 26px; padding: 0 6px; font-size: 9pt; }
+  .hint { color: #8a8a8a; margin: 10px 0 0 106px; line-height: 1.4; }
+</style>
+</head>
+<body>
+  <div class="row">
+    <label for="nameMode">Name shown</label>
+    <select id="nameMode">
+      <option value="device">Device name</option>
+      <option value="full">Full name (device + interface)</option>
+      <option value="interface">Interface / driver name</option>
+    </select>
+  </div>
+  <div class="row">
+    <label for="pressAction">Key press</label>
+    <select id="pressAction">
+      <option value="mute">Toggle mute</option>
+      <option value="none">Do nothing</option>
+    </select>
+  </div>
+  <div class="hint">Follows the Windows default output device automatically.</div>
+<script>
+  let ws = null, ctx = null, settings = {};
+  function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+    ctx = uuid;
+    try { settings = JSON.parse(actionInfo).payload.settings || {}; } catch (e) { settings = {}; }
+    document.getElementById('nameMode').value = settings.nameMode || 'device';
+    document.getElementById('pressAction').value = settings.pressAction || 'mute';
+    ws = new WebSocket('ws://127.0.0.1:' + port);
+    ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid: uuid }));
+  }
+  for (const id of ['nameMode', 'pressAction']) {
+    document.getElementById(id).addEventListener('change', (e) => {
+      settings[id] = e.target.value;
+      if (ws) ws.send(JSON.stringify({ event: 'setSettings', context: ctx, payload: settings }));
+    });
+  }
+</script>
+</body>
+</html>
