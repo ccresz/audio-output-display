@@ -1,19 +1,19 @@
 {
   "Name": "Audio Output Display",
   "Version": "1.0.0.0",
-  "Author": "Local",
+  "Author": "Ccresz",
   "Description": "Shows the current Windows output device, its volume and mute state on a key. Press to toggle mute.",
   "Icon": "imgs/plugin",
   "Category": "Audio Output",
   "CategoryIcon": "imgs/category",
   "CodePath": "AudioOutputDisplay.exe",
   "SDKVersion": 2,
-  "UUID": "com.local.audiooutputdisplay",
+  "UUID": "com.ccresz.audio-output-display",
   "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
   "Software": { "MinimumVersion": "6.4" },
   "Actions": [
     {
-      "UUID": "com.local.audiooutputdisplay.key",
+      "UUID": "com.ccresz.audio-output-display.key",
       "Name": "Output Device",
       "Icon": "imgs/action",
       "Tooltip": "Shows the Windows default output device, volume and mute state",

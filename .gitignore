@@ -1,0 +1,7 @@
+out/
+dist/
+testout/
+v1/
+v2/
+plugin.log
+signpath-application.md

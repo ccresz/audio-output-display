@@ -15,6 +15,14 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
+[assembly: System.Reflection.AssemblyTitle("Audio Output Display")]
+[assembly: System.Reflection.AssemblyProduct("Audio Output Display")]
+[assembly: System.Reflection.AssemblyCompany("Ccresz")]
+[assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Ccresz. MIT License.")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.0.0")]
+
 namespace AudioOutputDisplay
 {
     // ------------------------------------------------------------------ plugin / websocket
@@ -44,6 +52,7 @@ namespace AudioOutputDisplay
             if (args.Length >= 2 && args[0] == "--gen-icons") { IconGen.Generate(args[1]); return 0; }
             if (args.Length >= 2 && args[0] == "--test") { return RunTest(args[1]); }
             if (args.Length >= 2 && args[0] == "--samples") { return RunSamples(args[1]); }
+            if (args.Length >= 2 && args[0] == "--preview") { return RunPreview(args[1]); }
 
             try { File.WriteAllText(logPath, ""); } catch { }
 
@@ -117,6 +126,62 @@ namespace AudioOutputDisplay
                         g.DrawImage(img, i * 156, 0, 144, 144);
                 }
                 strip.Save(Path.Combine(outDir, "samples.png"), ImageFormat.Png);
+            }
+            return 0;
+        }
+
+        // Marketplace preview image (1920x960) built from the real key renderer.
+        static int RunPreview(string path)
+        {
+            var names = new[] { "\U0001F3A7Fractal Scape", "\U0001F508Logitech", "Surface Omnisonic Speakers", "MDS-156F18 -2" };
+            var drivers = new[] { "Fractal Scape Dongle", "KT USB Audio", "2- SoundWire Audio", "HD Audio Driver for Display Audio" };
+            var vols = new[] { 28, 60, 30, 41 };
+            var mutes = new[] { false, false, true, false };
+            const int W = 1920, H = 960, K = 330, Gap = 56;
+            using (var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                using (var bg = new LinearGradientBrush(new Rectangle(0, 0, W, H), Color.FromArgb(30, 32, 40), Color.FromArgb(10, 10, 13), 90f))
+                    g.FillRectangle(bg, 0, 0, W, H);
+
+                using (var center = new StringFormat { Alignment = StringAlignment.Center })
+                {
+                    using (var f = new Font("Segoe UI Semibold", 84f, FontStyle.Regular, GraphicsUnit.Pixel))
+                        g.DrawString("Audio Output Display", f, Brushes.White, new RectangleF(0, 90, W, 120), center);
+                    using (var f = new Font("Segoe UI", 38f, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using (var b = new SolidBrush(Color.FromArgb(180, 180, 190)))
+                        g.DrawString("Your Windows output device, volume and mute state on any key", f, b, new RectangleF(0, 210, W, 60), center);
+                }
+
+                int total = names.Length * K + (names.Length - 1) * Gap;
+                int x0 = (W - total) / 2, y0 = 330;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var s = new AudioState { Ok = true, Id = "x", DeviceName = names[i], FullName = names[i], InterfaceName = drivers[i], Volume = vols[i], Muted = mutes[i] };
+                    int x = x0 + i * (K + Gap);
+                    // key bezel
+                    using (var p = KeyRenderer.Rounded(new RectangleF(x - 10, y0 - 10, K + 20, K + 20), 46))
+                    using (var b = new SolidBrush(Color.FromArgb(4, 4, 6)))
+                        g.FillPath(b, p);
+                    using (var ms = new MemoryStream(KeyRenderer.Render(s, new KeySettings(), K)))
+                    using (var img = Image.FromStream(ms))
+                    using (var clip = KeyRenderer.Rounded(new RectangleF(x, y0, K, K), 38))
+                    {
+                        g.SetClip(clip);
+                        g.DrawImage(img, x, y0, K, K);
+                        g.ResetClip();
+                    }
+                }
+
+                using (var center = new StringFormat { Alignment = StringAlignment.Center })
+                using (var f = new Font("Segoe UI Semibold", 34f, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var b = new SolidBrush(Color.FromArgb(205, 205, 215)))
+                    g.DrawString("Instant updates   •   Press to mute   •   No dials needed", f, b, new RectangleF(0, 760, W, 60), center);
+
+                bmp.Save(path, ImageFormat.Png);
             }
             return 0;
         }

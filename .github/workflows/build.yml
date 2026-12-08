@@ -1,0 +1,65 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create releases on tags
+  actions: read     # SignPath reads the uploaded artifact
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build plugin
+        shell: powershell
+        run: .\build.ps1
+
+      - name: Upload unsigned plugin
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-unsigned
+          path: out/
+
+      # Code signing via SignPath Foundation. Runs only on version tags, and only after the
+      # repository variables SIGNPATH_ORGANIZATION_ID / SIGNPATH_PROJECT_SLUG /
+      # SIGNPATH_POLICY_SLUG and the secret SIGNPATH_API_TOKEN have been set (after approval).
+      # Check https://github.com/signpath/github-action-submit-signing-request for the current major version.
+      - name: Sign with SignPath
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: out-signed
+
+      - name: Use signed files
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: powershell
+        run: |
+          Copy-Item -Recurse -Force out-signed\* out\
+          .\build.ps1 -PackageOnly
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamDeckPlugin
+          path: dist/*.streamDeckPlugin
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" (Get-ChildItem dist\*.streamDeckPlugin).FullName --title "${{ github.ref_name }}" --generate-notes
