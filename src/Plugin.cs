@@ -21,7 +21,7 @@ namespace AudioOutputDisplay
 
     public class KeySettings
     {
-        public string NameMode = "device";   // device | full | interface
+        public string NameMode = "full";     // full | device | interface
         public string PressAction = "mute";  // mute | none
     }
 
@@ -43,6 +43,7 @@ namespace AudioOutputDisplay
 
             if (args.Length >= 2 && args[0] == "--gen-icons") { IconGen.Generate(args[1]); return 0; }
             if (args.Length >= 2 && args[0] == "--test") { return RunTest(args[1]); }
+            if (args.Length >= 2 && args[0] == "--samples") { return RunSamples(args[1]); }
 
             try { File.WriteAllText(logPath, ""); } catch { }
 
@@ -94,6 +95,29 @@ namespace AudioOutputDisplay
             var muted = s.Clone(); muted.Muted = true;
             File.WriteAllBytes(Path.Combine(outDir, "test_muted.png"), KeyRenderer.Render(muted, ks, 144));
             File.WriteAllBytes(Path.Combine(outDir, "test_none.png"), KeyRenderer.Render(new AudioState(), ks, 144));
+            return 0;
+        }
+
+        // Renders a strip of sample keys (no audio access) for visual checks.
+        static int RunSamples(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            var names = new[] { "\U0001F3A7Fractal Scape", "\U0001F508Logitech", "Surface Omnisonic Speakers", "MDS-156F18 -2", "\U0001F50A Some Very Long Device Name Here" };
+            var drivers = new[] { "Fractal Scape Dongle", "KT USB Audio", "2- SoundWire Audio", "HD Audio Driver for Display Audio", "Some Driver" };
+            var vols = new[] { 28, 60, 30, 41, 100 };
+            using (var strip = new Bitmap(names.Length * 156, 144))
+            using (var g = Graphics.FromImage(strip))
+            {
+                g.Clear(Color.Black);
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var s = new AudioState { Ok = true, Id = "x", DeviceName = names[i], FullName = names[i], InterfaceName = drivers[i], Volume = vols[i], Muted = i == 4 };
+                    using (var ms = new MemoryStream(KeyRenderer.Render(s, new KeySettings(), 144)))
+                    using (var img = Image.FromStream(ms))
+                        g.DrawImage(img, i * 156, 0, 144, 144);
+                }
+                strip.Save(Path.Combine(outDir, "samples.png"), ImageFormat.Png);
+            }
             return 0;
         }
 
@@ -463,15 +487,19 @@ namespace AudioOutputDisplay
                     return Png(bmp);
                 }
 
-                string name = s.DeviceName;
-                if (ks.NameMode == "full") name = s.FullName;
-                else if (ks.NameMode == "interface" && s.InterfaceName != "") name = s.InterfaceName;
-                DrawFitText(g, name, new RectangleF(9, 4, 128, 61), Color.White, 25, 15, false);
+                var nameRect = new RectangleF(9, 4, 128, 62);
+                var driverColor = Color.FromArgb(175, 175, 184);
+                if (ks.NameMode == "interface" && s.InterfaceName != "")
+                    DrawRich(g, nameRect, new TextSeg(s.InterfaceName, 23f, Color.White));
+                else if (ks.NameMode == "device" || s.InterfaceName == "")
+                    DrawRich(g, nameRect, new TextSeg(s.DeviceName, 23f, Color.White));
+                else
+                    DrawRich(g, nameRect, new TextSeg(s.DeviceName, 23f, Color.White), new TextSeg(s.InterfaceName, 16f, driverColor));
 
                 int waves = s.Volume <= 0 ? 0 : s.Volume < 34 ? 1 : s.Volume < 67 ? 2 : 3;
                 DrawSpeaker(g, 8, 66, 46, s.Muted ? Red : Color.White, s.Muted ? 0 : waves, s.Muted, Red);
 
-                using (var f = new Font("Segoe UI", 32f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var f = new Font("Segoe UI", s.Volume >= 100 ? 27f : 32f, FontStyle.Bold, GraphicsUnit.Pixel))
                 using (var b = new SolidBrush(s.Muted ? Dim : Color.White))
                 using (var sf = new StringFormat())
                 {
@@ -493,6 +521,125 @@ namespace AudioOutputDisplay
                         g.DrawPath(p, Rounded(new RectangleF(2.5f, 2.5f, 139f, 139f), 16));
 
                 return Png(bmp);
+            }
+        }
+
+        public class TextSeg
+        {
+            public string Text; public float Size; public Color Color;
+            public TextSeg(string text, float size, Color color) { Text = text; Size = size; Color = color; }
+        }
+
+        class NameGlyph { public string Text; public bool Emoji; public float W; public int Seg; }
+
+        static bool IsEmoji(int cp)
+        {
+            return cp >= 0x1F000 || (cp >= 0x2600 && cp <= 0x27BF) || (cp >= 0x2300 && cp <= 0x23FF)
+                || (cp >= 0x2B00 && cp <= 0x2BFF) || cp == 0x00A9 || cp == 0x00AE || cp == 0x2122;
+        }
+
+        const float EmojiScale = 0.85f;
+
+        // Lays out text segments of different sizes as one flowing, word-wrapped paragraph inside r.
+        // Each line's height comes from the segment it starts with, so smaller text packs in more lines.
+        // Whatever doesn't fit is cut off (no ellipsis). Emoji use Segoe UI Emoji (monochrome, like the Stream Deck+).
+        public static void DrawRich(Graphics g, RectangleF r, params TextSeg[] segs)
+        {
+            var fonts = new Font[segs.Length];
+            var efonts = new Font[segs.Length];
+            var brushes = new SolidBrush[segs.Length];
+            var lh = new float[segs.Length];
+            var ascent = new float[segs.Length];
+            var sf = (StringFormat)StringFormat.GenericTypographic.Clone();
+            sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+            try
+            {
+                var glyphs = new List<NameGlyph>();
+                for (int si = 0; si < segs.Length; si++)
+                {
+                    var sg = segs[si];
+                    fonts[si] = new Font("Segoe UI Semibold", sg.Size, FontStyle.Regular, GraphicsUnit.Pixel);
+                    efonts[si] = new Font("Segoe UI Emoji", sg.Size * EmojiScale, FontStyle.Regular, GraphicsUnit.Pixel);
+                    brushes[si] = new SolidBrush(sg.Color);
+                    lh[si] = fonts[si].GetHeight(g);
+                    var fam = fonts[si].FontFamily;
+                    ascent[si] = sg.Size * fam.GetCellAscent(FontStyle.Regular) / fam.GetEmHeight(FontStyle.Regular);
+
+                    string text = (sg.Text ?? "").Replace("️", "").Replace("︎", "").Replace("‍", "").Trim();
+                    if (text == "") continue;
+                    if (glyphs.Count > 0)
+                        glyphs.Add(new NameGlyph { Text = " ", W = g.MeasureString(" ", fonts[si], PointF.Empty, sf).Width, Seg = si });
+                    var en = System.Globalization.StringInfo.GetTextElementEnumerator(text);
+                    while (en.MoveNext())
+                    {
+                        string t = en.GetTextElement();
+                        int cp;
+                        try { cp = char.ConvertToUtf32(t, 0); } catch { cp = t[0]; }
+                        bool em = IsEmoji(cp);
+                        float w = g.MeasureString(t, em ? efonts[si] : fonts[si], PointF.Empty, sf).Width;
+                        if (em) w += sg.Size * 0.12f;
+                        glyphs.Add(new NameGlyph { Text = t, Emoji = em, W = w, Seg = si });
+                    }
+                }
+
+                float y = r.Y;
+                int i = 0;
+                while (i < glyphs.Count)
+                {
+                    while (i < glyphs.Count && glyphs[i].Text == " ") i++;
+                    if (i >= glyphs.Count) break;
+                    float lineH = lh[glyphs[i].Seg];
+                    if (y + lineH > r.Bottom + 0.5f) break;
+
+                    var cur = new List<NameGlyph>();
+                    float w = 0;
+                    while (i < glyphs.Count)
+                    {
+                        int j = i; float ww = 0;
+                        while (j < glyphs.Count && glyphs[j].Text != " ") { ww += glyphs[j].W; j++; }
+                        if (w + ww <= r.Width)
+                        {
+                            for (int k = i; k < j; k++) cur.Add(glyphs[k]);
+                            w += ww; i = j;
+                            if (i < glyphs.Count)
+                            {
+                                if (w + glyphs[i].W > r.Width) { i++; break; }
+                                cur.Add(glyphs[i]); w += glyphs[i].W; i++;
+                            }
+                            continue;
+                        }
+                        bool nextLineFits = y + lineH + lh[glyphs[i].Seg] <= r.Bottom + 0.5f;
+                        if (cur.Count > 0 && nextLineFits) break;   // move the word to the next line
+                        // no room for another line, or a word wider than a whole line: fill by character and cut
+                        while (i < glyphs.Count && w + glyphs[i].W <= r.Width) { cur.Add(glyphs[i]); w += glyphs[i].W; i++; }
+                        if (!nextLineFits) i = glyphs.Count;
+                        break;
+                    }
+                    while (cur.Count > 0 && cur[cur.Count - 1].Text == " ") cur.RemoveAt(cur.Count - 1);
+
+                    // all glyphs on a line share the baseline of the segment the line starts with
+                    float baseline = y + ascent[cur.Count > 0 ? cur[0].Seg : 0];
+                    float x = r.X;
+                    foreach (var gl in cur)
+                    {
+                        int si = gl.Seg;
+                        float top = baseline - ascent[si];
+                        if (gl.Emoji) g.DrawString(gl.Text, efonts[si], brushes[si], x, top + segs[si].Size * (1 - EmojiScale) * 0.55f, sf);
+                        else g.DrawString(gl.Text, fonts[si], brushes[si], x, top, sf);
+                        x += gl.W;
+                    }
+                    y += lineH;
+                }
+            }
+            finally
+            {
+                for (int si = 0; si < segs.Length; si++)
+                {
+                    if (fonts[si] != null) fonts[si].Dispose();
+                    if (efonts[si] != null) efonts[si].Dispose();
+                    if (brushes[si] != null) brushes[si].Dispose();
+                }
+                sf.Dispose();
             }
         }
 

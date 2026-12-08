@@ -14,8 +14,8 @@
   <div class="row">
     <label for="nameMode">Name shown</label>
     <select id="nameMode">
-      <option value="device">Device name</option>
       <option value="full">Full name (device + interface)</option>
+      <option value="device">Device name only</option>
       <option value="interface">Interface / driver name</option>
     </select>
   </div>
@@ -32,7 +32,7 @@
   function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
     ctx = uuid;
     try { settings = JSON.parse(actionInfo).payload.settings || {}; } catch (e) { settings = {}; }
-    document.getElementById('nameMode').value = settings.nameMode || 'device';
+    document.getElementById('nameMode').value = settings.nameMode || 'full';
     document.getElementById('pressAction').value = settings.pressAction || 'mute';
     ws = new WebSocket('ws://127.0.0.1:' + port);
     ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid: uuid }));
