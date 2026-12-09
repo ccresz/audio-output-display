@@ -53,6 +53,7 @@ namespace AudioOutputDisplay
             if (args.Length >= 2 && args[0] == "--test") { return RunTest(args[1]); }
             if (args.Length >= 2 && args[0] == "--samples") { return RunSamples(args[1]); }
             if (args.Length >= 2 && args[0] == "--preview") { return RunPreview(args[1]); }
+            if (args.Length >= 2 && args[0] == "--gallery") { return RunGallery(args[1]); }
 
             try { File.WriteAllText(logPath, ""); } catch { }
 
@@ -184,6 +185,81 @@ namespace AudioOutputDisplay
                 bmp.Save(path, ImageFormat.Png);
             }
             return 0;
+        }
+
+        // Marketplace gallery images (1920x960) and the 288px listing icon.
+        static int RunGallery(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            IconGen.PluginIcon(Path.Combine(dir, "icon-288.png"), 288);
+
+            var head = new AudioState { Ok = true, Id = "x", DeviceName = "\U0001F3A7Headset", FullName = "\U0001F3A7Headset", InterfaceName = "USB Audio", Volume = 64, Muted = false };
+            var headMuted = head.Clone(); headMuted.Muted = true;
+            var low = head.Clone(); low.Volume = 12;
+            var full = head.Clone(); full.Volume = 100;
+            DrawShowcase(Path.Combine(dir, "gallery-2-volume-mute.png"),
+                "Volume and mute at a glance",
+                "Speaker waves and level bar follow the volume; muted turns the key red",
+                "Press the key to mute or unmute",
+                new[] { low, head, full, headMuted },
+                new[] { new KeySettings(), new KeySettings(), new KeySettings(), new KeySettings() },
+                new[] { "12%", "64%", "100%", "Muted" });
+
+            var spk = new AudioState { Ok = true, Id = "x", DeviceName = "\U0001F508Logitech", FullName = "\U0001F508Logitech", InterfaceName = "KT USB Audio", Volume = 45, Muted = false };
+            DrawShowcase(Path.Combine(dir, "gallery-3-name-modes.png"),
+                "Show the name your way",
+                "Device name exactly as Windows shows it, emoji included",
+                "Choose it per key in the action settings",
+                new[] { spk, spk, spk },
+                new[] { new KeySettings { NameMode = "full" }, new KeySettings { NameMode = "device" }, new KeySettings { NameMode = "interface" } },
+                new[] { "Name + driver", "Device name", "Driver name" });
+            return 0;
+        }
+
+        static void DrawShowcase(string path, string title, string subtitle, string footer, AudioState[] states, KeySettings[] settings, string[] captions)
+        {
+            const int W = 1920, H = 960, K = 330, Gap = 70;
+            using (var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb))
+            using (var g = Graphics.FromImage(bmp))
+            using (var center = new StringFormat { Alignment = StringAlignment.Center })
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                using (var bg = new LinearGradientBrush(new Rectangle(0, 0, W, H), Color.FromArgb(30, 32, 40), Color.FromArgb(10, 10, 13), 90f))
+                    g.FillRectangle(bg, 0, 0, W, H);
+                using (var f = new Font("Segoe UI Semibold", 80f, FontStyle.Regular, GraphicsUnit.Pixel))
+                    g.DrawString(title, f, Brushes.White, new RectangleF(0, 80, W, 120), center);
+                using (var f = new Font("Segoe UI", 38f, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var b = new SolidBrush(Color.FromArgb(180, 180, 190)))
+                    g.DrawString(subtitle, f, b, new RectangleF(0, 196, W, 60), center);
+
+                int n = states.Length, total = n * K + (n - 1) * Gap;
+                int x0 = (W - total) / 2, y0 = 310;
+                using (var capFont = new Font("Segoe UI Semibold", 34f, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var capBrush = new SolidBrush(Color.FromArgb(205, 205, 215)))
+                    for (int i = 0; i < n; i++)
+                    {
+                        int x = x0 + i * (K + Gap);
+                        using (var p = KeyRenderer.Rounded(new RectangleF(x - 10, y0 - 10, K + 20, K + 20), 46))
+                        using (var b = new SolidBrush(Color.FromArgb(4, 4, 6)))
+                            g.FillPath(b, p);
+                        using (var ms = new MemoryStream(KeyRenderer.Render(states[i], settings[i], K)))
+                        using (var img = Image.FromStream(ms))
+                        using (var clip = KeyRenderer.Rounded(new RectangleF(x, y0, K, K), 38))
+                        {
+                            g.SetClip(clip);
+                            g.DrawImage(img, x, y0, K, K);
+                            g.ResetClip();
+                        }
+                        g.DrawString(captions[i], capFont, capBrush, new RectangleF(x - 30, y0 + K + 28, K + 60, 50), center);
+                    }
+
+                using (var f = new Font("Segoe UI", 36f, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var b = new SolidBrush(Color.FromArgb(160, 160, 172)))
+                    g.DrawString(footer, f, b, new RectangleF(0, 820, W, 60), center);
+                bmp.Save(path, ImageFormat.Png);
+            }
         }
 
         public static void Log(string msg)
@@ -824,7 +900,7 @@ namespace AudioOutputDisplay
             }
         }
 
-        static void PluginIcon(string path, int size)
+        public static void PluginIcon(string path, int size)
         {
             using (var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb))
             using (var g = Graphics.FromImage(bmp))
