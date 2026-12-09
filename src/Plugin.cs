@@ -54,6 +54,7 @@ namespace AudioOutputDisplay
             if (args.Length >= 2 && args[0] == "--samples") { return RunSamples(args[1]); }
             if (args.Length >= 2 && args[0] == "--preview") { return RunPreview(args[1]); }
             if (args.Length >= 2 && args[0] == "--gallery") { return RunGallery(args[1]); }
+            if (args.Length >= 2 && args[0] == "--icon-options") { return RunIconOptions(args[1]); }
 
             try { File.WriteAllText(logPath, ""); } catch { }
 
@@ -187,11 +188,41 @@ namespace AudioOutputDisplay
             return 0;
         }
 
+        static int RunIconOptions(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            string[] labels = { "A", "B", "C" };
+            using (var sheet = new Bitmap(1200, 460, PixelFormat.Format32bppArgb))
+            using (var g = Graphics.FromImage(sheet))
+            using (var f = new Font("Segoe UI Semibold", 40f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var center = new StringFormat { Alignment = StringAlignment.Center })
+            {
+                g.Clear(Color.FromArgb(22, 22, 24));
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                for (int v = 0; v < 3; v++)
+                {
+                    using (var big = IconGen.BrandIcon(288, v)) big.Save(Path.Combine(dir, "icon-option-" + labels[v] + ".png"), ImageFormat.Png);
+                    using (var icon = IconGen.BrandIcon(560, v))
+                    {
+                        int x = 60 + v * 390;
+                        g.DrawImage(icon, x, 40, 220, 220);
+                        g.DrawImage(icon, x + 240, 40, 90, 90);
+                        g.DrawImage(icon, x + 240, 150, 48, 48);
+                        g.DrawString(labels[v], f, Brushes.White, new RectangleF(x, 300, 220, 60), center);
+                    }
+                }
+                sheet.Save(Path.Combine(dir, "icon-options.png"), ImageFormat.Png);
+            }
+            return 0;
+        }
+
         // Marketplace gallery images (1920x960) and the 288px listing icon.
         static int RunGallery(string dir)
         {
             Directory.CreateDirectory(dir);
-            IconGen.PluginIcon(Path.Combine(dir, "icon-288.png"), 288);
+            using (var icon = IconGen.BrandIcon(288, 0)) icon.Save(Path.Combine(dir, "icon-288.png"), ImageFormat.Png);
 
             var head = new AudioState { Ok = true, Id = "x", DeviceName = "\U0001F3A7Headset", FullName = "\U0001F3A7Headset", InterfaceName = "USB Audio", Volume = 64, Muted = false };
             var headMuted = head.Clone(); headMuted.Muted = true;
@@ -213,6 +244,17 @@ namespace AudioOutputDisplay
                 new[] { spk, spk, spk },
                 new[] { new KeySettings { NameMode = "full" }, new KeySettings { NameMode = "device" }, new KeySettings { NameMode = "interface" } },
                 new[] { "Name + driver", "Device name", "Driver name" });
+
+            var a = new AudioState { Ok = true, Id = "x", DeviceName = "\U0001F50ASpeakers", FullName = "\U0001F50ASpeakers", InterfaceName = "Realtek Audio", Volume = 35, Muted = false };
+            var b2 = new AudioState { Ok = true, Id = "x", DeviceName = "\U0001F3A7Headset", FullName = "\U0001F3A7Headset", InterfaceName = "USB Audio", Volume = 64, Muted = false };
+            var c = new AudioState { Ok = true, Id = "x", DeviceName = "\U0001F3B5Earbuds", FullName = "\U0001F3B5Earbuds", InterfaceName = "Bluetooth", Volume = 80, Muted = false };
+            DrawShowcase(Path.Combine(dir, "gallery-4-switching.png"),
+                "Follows your default device",
+                "Plug in, unplug or switch in Windows and the key updates instantly",
+                "Works through USB hubs, docks and Bluetooth",
+                new[] { a, b2, c },
+                new[] { new KeySettings(), new KeySettings(), new KeySettings() },
+                new[] { "Desk speakers", "Headset plugged in", "Earbuds connected" });
             return 0;
         }
 
@@ -898,6 +940,66 @@ namespace AudioOutputDisplay
                 KeyRenderer.DrawSpeaker(g, size * 0.04f, size * 0.04f, size * 0.92f, Color.White, 2, false, Color.White);
                 bmp.Save(path, ImageFormat.Png);
             }
+        }
+
+        // Listing icon candidates: a mini replica of the key (name line, speaker, level bar).
+        public static Bitmap BrandIcon(int size, int variant)
+        {
+            var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float s = size;
+                Color c1, c2, accent;
+                if (variant == 0) { c1 = Color.FromArgb(255, 138, 61); c2 = Color.FromArgb(214, 40, 118); accent = Color.FromArgb(255, 150, 70); }
+                else if (variant == 1) { c1 = Color.FromArgb(24, 200, 190); c2 = Color.FromArgb(70, 60, 220); accent = Color.FromArgb(40, 215, 200); }
+                else { c1 = Color.FromArgb(38, 38, 46); c2 = Color.FromArgb(14, 14, 18); accent = Color.FromArgb(120, 230, 90); }
+
+                using (var p = KeyRenderer.Rounded(new RectangleF(0, 0, s, s), s * 0.22f))
+                using (var bg = new LinearGradientBrush(new RectangleF(0, 0, s, s), c1, c2, 45f))
+                    g.FillPath(bg, p);
+
+                RectangleF tile;
+                if (variant == 2) tile = new RectangleF(s * 0.12f, s * 0.12f, s * 0.76f, s * 0.76f);
+                else
+                {
+                    tile = new RectangleF(s * 0.17f, s * 0.17f, s * 0.66f, s * 0.66f);
+                    using (var sh = new SolidBrush(Color.FromArgb(70, 0, 0, 0)))
+                    using (var p = KeyRenderer.Rounded(new RectangleF(tile.X, tile.Y + s * 0.025f, tile.Width, tile.Height), s * 0.12f))
+                        g.FillPath(sh, p);
+                    using (var tb = new SolidBrush(Color.FromArgb(24, 24, 30)))
+                    using (var p = KeyRenderer.Rounded(tile, s * 0.12f))
+                        g.FillPath(tb, p);
+                }
+                float u = tile.Width / 100f, x = tile.X, y = tile.Y;
+                Color line = variant == 2 ? accent : Color.White;
+                // device name line + thinner driver line
+                using (var b = new SolidBrush(line))
+                using (var p = KeyRenderer.Rounded(new RectangleF(x + 14 * u, y + 15 * u, 58 * u, 9 * u), 4.5f * u))
+                    g.FillPath(b, p);
+                using (var b = new SolidBrush(Color.FromArgb(150, 160, 160, 170)))
+                using (var p = KeyRenderer.Rounded(new RectangleF(x + 14 * u, y + 30 * u, 40 * u, 6 * u), 3 * u))
+                    g.FillPath(b, p);
+                // speaker with waves
+                KeyRenderer.DrawSpeaker(g, x + 12 * u, y + 41 * u, 40 * u, line, 3, false, line);
+                // level bar
+                var bar = new RectangleF(x + 14 * u, y + 82 * u, 72 * u, 8 * u);
+                using (var b = new SolidBrush(Color.FromArgb(80, 80, 90)))
+                using (var p = KeyRenderer.Rounded(bar, 4 * u))
+                    g.FillPath(b, p);
+                using (var b = new SolidBrush(accent))
+                using (var p = KeyRenderer.Rounded(new RectangleF(bar.X, bar.Y, bar.Width * 0.62f, bar.Height), 4 * u))
+                    g.FillPath(b, p);
+                // percent-ish dots on the right of the speaker: three ascending bars
+                for (int i = 0; i < 3; i++)
+                {
+                    float h = (10 + i * 7) * u;
+                    using (var b = new SolidBrush(i < 2 ? accent : Color.FromArgb(80, 80, 90)))
+                    using (var p = KeyRenderer.Rounded(new RectangleF(x + (62 + i * 9) * u, y + 72 * u - h, 6 * u, h), 3 * u))
+                        g.FillPath(b, p);
+                }
+            }
+            return bmp;
         }
 
         public static void PluginIcon(string path, int size)
