@@ -17,7 +17,7 @@ Shows the current **Windows default output device**, its **volume** and **mute s
 
 Download the latest `.streamDeckPlugin` file from [Releases](../../releases) and double-click it.
 
-Requirements: Windows 10 or 11, Stream Deck software 6.4 or later.
+Requirements: Windows 10 or 11, Stream Deck software 7.1 or later.
 
 ## Build from source
 

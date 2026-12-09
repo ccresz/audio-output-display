@@ -19,9 +19,9 @@ using System.Web.Script.Serialization;
 [assembly: System.Reflection.AssemblyProduct("Audio Output Display")]
 [assembly: System.Reflection.AssemblyCompany("Ccresz")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Ccresz. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.0.1")]
 
 namespace AudioOutputDisplay
 {

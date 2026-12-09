@@ -30,11 +30,11 @@ The volume display used to require a Stream Deck+ dial. This plugin brings it to
 
 **Requirements**
 - Windows 10 or 11
-- Stream Deck software 6.4 or later
+- Stream Deck software 7.1 or later
 
 **Note:** if Windows Smart App Control is turned on, Windows may block the plugin from starting.
 
-## Release notes — v1.0.0
+## Release notes — v1.0.1
 First release.
 - Shows the Windows default output device, volume and mute state on a key
 - Press to toggle mute
