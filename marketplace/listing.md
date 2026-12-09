@@ -34,7 +34,7 @@ The volume display used to require a Stream Deck+ dial. This plugin brings it to
 
 **Note:** if Windows Smart App Control is turned on, Windows may block the plugin from starting.
 
-## Release notes — v1.0.1
+## Release notes — v1.0.2
 First release.
 - Shows the Windows default output device, volume and mute state on a key
 - Press to toggle mute
